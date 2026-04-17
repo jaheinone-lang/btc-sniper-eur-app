@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Bitcoin Candle Watch Mobile EUR</title>
+<style>
+:root{
+  --bg:#0f1115;--panel:#171a21;--panel2:#1e2330;--text:#eef2f7;--muted:#aab3c2;
+  --buy:#1f9d55;--sell:#d64545;--watch:#d4a017;--hold:#5d6677;--border:#2a3140;
+  --blue:#4ea1ff;--violet:#9b7bff;--sl:#ff8a8a;--tp:#7ef0a5;--entry:#ffd166;
+  --skip:#b33a3a;--ok:#d4a017;--aplus:#17b26a;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:760px;margin:0 auto;padding:12px 12px 24px}
+h1{margin:0;font-size:22px}
+.top{position:sticky;top:0;z-index:20;background:rgba(15,17,21,.96);backdrop-filter:blur(10px);padding:10px 0 12px;border-bottom:1px solid #1b2130}
+.topbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+button,select{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:14px 12px;font-size:16px}
+button{font-weight:700}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:14px;box-shadow:0 4px 18px rgba(0,0,0,.18);margin-top:12px}
+.mini{font-size:12px;color:var(--muted);margin-bottom:8px}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pill{display:flex;align-items:center;justify-content:center;text-align:center;min-height:56px;border-radius:14px;font-weight:800;font-size:18px;padding:10px}
+.buy{background:var(--buy)} .sell{background:var(--sell)} .watch{background:var(--watch);color:#111} .hold{background:var(--hold)}
+.aplust{background:var(--aplus)} .oktrade{background:var(--ok);color:#111} .skiptrade{background:var(--skip)}
+.bigprice{font-size:32px;font-weight:800;line-height:1}
+.sub{font-size:13px;color:var(--muted);margin-top:6px}
+.trade-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.trade-box{background:var(--panel2);border-radius:14px;padding:12px}
+.trade-box .k{font-size:12px;color:var(--muted)}
+.trade-box .v{font-size:19px;font-weight:800;margin-top:6px}
+#chartWrap{width:100%;height:280px;background:#12161d;border-radius:14px;overflow:hidden;position:relative}
+#chartCanvas{width:100%;height:100%;display:block}
+.tabbar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.tabbtn.active{outline:2px solid #3b82f6}
+.hidden{display:none}
+ul{margin:8px 0 0 18px;padding:0}
+li{margin:6px 0;color:#d7dceb}
+.small{font-size:12px;color:var(--muted)}
+.backtest-table{width:100%;border-collapse:collapse}
+.backtest-table th,.backtest-table td{padding:8px;border-bottom:1px solid var(--border);text-align:left;font-size:13px}
+.ok{color:#7ef0a5}.bad{color:#ff8a8a}
+.summary-scroll{display:flex;gap:10px;overflow:auto;padding-bottom:4px}
+.summary-item{min-width:150px;background:var(--panel2);border:1px solid var(--border);border-radius:14px;padding:10px}
+.summary-item .name{font-size:11px;color:var(--muted);margin-bottom:6px}
+.summary-item .signal{font-weight:800}
+.legend{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{display:inline-block;padding:4px 8px;border-radius:999px;background:var(--panel2);font-size:11px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="wrap" style="padding-bottom:0">
+    <h1>BTC Sniper Mobile €</h1>
+    <div class="topbar">
+      <select id="symbolSelect"><option value="BTCEUR">BTC / EUR</option><option value="ETHEUR">ETH / EUR</option></select>
+      <select id="tfSelect"><option value="60">1h</option><option value="240">4h</option></select>
+      <button id="refreshBtn">Päivitä nyt</button>
+      <button id="notifyBtn">Salli ilmoitukset</button>
+    </div>
+    <div class="small" id="statusText" style="margin-top:8px">Valmis</div>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <div class="mini">Nopea päätös</div>
+    <div class="hero">
+      <div><div class="mini">SNIPER</div><div id="sniperBox" class="pill hold">SKIP</div></div>
+      <div><div class="mini">Ehdotus</div><div id="suggestionBox" class="pill hold">Pidä</div></div>
+    </div>
+    <div style="margin-top:12px">
+      <div class="mini">Markkinahinta (€)</div>
+      <div class="bigprice" id="lastPrice">-</div>
+      <div class="sub"><span id="lastChange">-</span> · <span id="confidenceBox">Heikko</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="mini">Treidialue (€)</div>
+    <div class="trade-grid">
+      <div class="trade-box"><div class="k">Parempi entry</div><div class="v" id="entryVal">-</div></div>
+      <div class="trade-box"><div class="k">Risk/Reward</div><div class="v" id="rrVal">-</div></div>
+      <div class="trade-box"><div class="k">Stop loss</div><div class="v" id="slVal">-</div></div>
+      <div class="trade-box"><div class="k">Take profit</div><div class="v" id="tpVal">-</div></div>
+    </div>
+    <div class="small" style="margin-top:8px" id="tradeNote">Treiditasot ilmestyvät kun löytyy setup.</div>
+  </div>
+
+  <div class="card">
+    <div class="mini" id="chartTitle">BTC/EUR · 1h</div>
+    <div id="chartWrap"><canvas id="chartCanvas"></canvas></div>
+    <div class="legend">
+      <span class="tag">Sininen support</span>
+      <span class="tag">Violetti resistance</span>
+      <span class="tag">Keltainen entry</span>
+      <span class="tag">Punainen SL</span>
+      <span class="tag">Vihreä TP</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="mini">Yhteenveto</div>
+    <div class="summary-scroll" id="summaryGrid"></div>
+  </div>
+
+  <div class="tabbar">
+    <button class="tabbtn active" data-tab="analysis">Analyysi</button>
+    <button class="tabbtn" data-tab="reasons">Syyt</button>
+    <button class="tabbtn" data-tab="backtest">Backtest</button>
+  </div>
+
+  <div id="analysisTab" class="card">
+    <div class="mini">Analyysi</div>
+    <div id="explanation" style="line-height:1.6">Paina Päivitä nyt.</div>
+    <div class="small" style="margin-top:10px">Päivitetty: <span id="updatedAt">-</span></div>
+  </div>
+
+  <div id="reasonsTab" class="card hidden">
+    <div class="mini">Signaalin syyt</div>
+    <ul id="reasons"></ul>
+    <div class="mini" style="margin-top:12px">SNIPER-syyt</div>
+    <ul id="sniperReasons"></ul>
+  </div>
+
+  <div id="backtestTab" class="card hidden">
+    <div class="mini">Backtest</div>
+    <div class="trade-grid" style="margin-bottom:10px">
+      <div class="trade-box"><div class="k">Signaaleja</div><div class="v" id="btCount">-</div></div>
+      <div class="trade-box"><div class="k">Osumatarkkuus</div><div class="v" id="btAccuracy">-</div></div>
+      <div class="trade-box"><div class="k">Oikein</div><div class="v" id="btWins">-</div></div>
+      <div class="trade-box"><div class="k">Keskituotto</div><div class="v" id="btAvg">-</div></div>
+    </div>
+    <table class="backtest-table">
+      <thead><tr><th>Aika</th><th>Signaali</th><th>Tulos</th></tr></thead>
+      <tbody id="backtestRows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const PAIRS={BTCEUR:{label:'BTC/EUR',kraken:'XXBTZEUR',currency:'€'},ETHEUR:{label:'ETH/EUR',kraken:'XETHZEUR',currency:'€'}};
+const INTERVALS={'60':'1h','240':'4h'};
+let currentCandles=[],currentOverlay=null,lastAlertKey=localStorage.getItem('lastAlertKey')||'',lastCandleTimes={};
+
+function fmtNum(n,d=2){if(n===undefined||n===null||Number.isNaN(+n))return '-';return new Intl.NumberFormat('fi-FI',{maximumFractionDigits:d}).format(+n)}
+function money(n,d=2){return n===undefined||n===null||Number.isNaN(+n)?'-':fmtNum(n,d)+' €'}
+function setStatus(t){document.getElementById('statusText').textContent=t}
+async function fetchCandles(symbol,interval){
+  const pair=PAIRS[symbol].kraken;
+  const url=`https://api.kraken.com/0/public/OHLC?pair=${pair}&interval=${interval}`;
+  const res=await fetch(url); const json=await res.json();
+  const raw=json.result[pair]||Object.values(json.result).find(v=>Array.isArray(v));
+  return raw.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[6])}));
+}
+function isHammer(c){const body=Math.abs(c.close-c.open),range=c.high-c.low||1,lower=Math.min(c.open,c.close)-c.low,upper=c.high-Math.max(c.open,c.close);return lower>body*2&&upper<body*0.8&&body/range<0.45}
+function isShootingStar(c){const body=Math.abs(c.close-c.open),range=c.high-c.low||1,lower=Math.min(c.open,c.close)-c.low,upper=c.high-Math.max(c.open,c.close);return upper>body*2&&lower<body*0.8&&body/range<0.45}
+function bullishEngulfing(p,c){return p.close<p.open&&c.close>c.open&&c.open<=p.close&&c.close>=p.open}
+function bearishEngulfing(p,c){return p.close>p.open&&c.close<c.open&&c.open>=p.close&&c.close<=p.open}
+function calcLevels(candles,lookback=30){const s=candles.slice(-lookback);return {resistance:Math.max(...s.map(c=>c.high)),support:Math.min(...s.map(c=>c.low))}}
+function nearLevel(price,level,t=0.006){return Math.abs(price-level)/level<=t}
+function avgVolume(candles,lookback=20){const s=candles.slice(-lookback);return s.reduce((a,c)=>a+c.volume,0)/Math.max(s.length,1)}
+function calcTrendState(candles){
+  const recent=candles.slice(-10);
+  const upTrend=recent[recent.length-1].high>recent[0].high&&recent[recent.length-1].low>recent[0].low;
+  const downTrend=recent[recent.length-1].high<recent[0].high&&recent[recent.length-1].low<recent[0].low;
+  return {upTrend,downTrend,rangeMarket:!upTrend&&!downTrend};
+}
+function calcATR(candles){
+  const part=candles.slice(-14); if(part.length<2) return 0;
+  return part.reduce((a,c,i,arr)=>{if(i===0)return a+(c.high-c.low); const p=arr[i-1].close; const tr=Math.max(c.high-c.low,Math.abs(c.high-p),Math.abs(c.low-p)); return a+tr;},0)/part.length;
+}
+function calcTradePlan(candles,suggestion){
+  const cur=candles[candles.length-1], atr=calcATR(candles), support=Math.min(...candles.slice(-12).map(c=>c.low)), resistance=Math.max(...candles.slice(-12).map(c=>c.high));
+  const bodyMid=(cur.open+cur.close)/2, bodyLow=Math.min(cur.open,cur.close), bodyHigh=Math.max(cur.open,cur.close);
+  if(suggestion==='Osta'){
+    const entryLow=Math.min(bodyMid,bodyHigh), entryHigh=bodyHigh, stop=Math.min(cur.low,support)-atr*0.25, tp=Math.max(resistance, bodyMid+(bodyMid-stop)*1.8), rr=(tp-bodyMid)/Math.max(bodyMid-stop,0.000001);
+    return {entryLow,entryHigh,entryPrice:bodyMid,stop,tp,rr,note:'SNIPER-entry odottaa pientä palautusta kynttilän rungon puoliväliin.'};
+  }
+  if(suggestion==='Myy'){
+    const entryLow=bodyLow, entryHigh=Math.max(bodyMid,bodyLow), stop=Math.max(cur.high,resistance)+atr*0.25, tp=Math.min(support, bodyMid-(stop-bodyMid)*1.8), rr=(bodyMid-tp)/Math.max(stop-bodyMid,0.000001);
+    return {entryLow,entryHigh,entryPrice:bodyMid,stop,tp,rr,note:'SNIPER-entry odottaa pientä palautusta kynttilän rungon puoliväliin.'};
+  }
+  return {entryLow:null,entryHigh:null,entryPrice:null,stop:null,tp:null,rr:null,note:'Ei aktiivista treidisuunnitelmaa juuri nyt.'};
+}
+function analyzeCandles(candles){
+  const cur=candles[candles.length-1], prev=candles[candles.length-2], levels=calcLevels(candles,30), avgVol=avgVolume(candles.slice(0,-1),20), trendState=calcTrendState(candles);
+  const reasons=[]; let buyScore=0,sellScore=0;
+  if(trendState.upTrend){buyScore+=1; reasons.push('Lyhyt trendi näyttää ylöspäin.')}
+  if(trendState.downTrend){sellScore+=1; reasons.push('Lyhyt trendi näyttää alaspäin.')}
+  if(trendState.rangeMarket) reasons.push('Markkina on nyt enemmän rangessa kuin trendissä.');
+  if(isHammer(cur)){buyScore+=2; reasons.push('Hammer-kynttilä havaittu.')}
+  if(isShootingStar(cur)){sellScore+=2; reasons.push('Shooting star -kynttilä havaittu.')}
+  if(bullishEngulfing(prev,cur)){buyScore+=2; reasons.push('Bullish engulfing havaittu.')}
+  if(bearishEngulfing(prev,cur)){sellScore+=2; reasons.push('Bearish engulfing havaittu.')}
+  if(nearLevel(cur.close,levels.support)){buyScore+=1; reasons.push('Hinta on lähellä tukitasoa.')}
+  if(nearLevel(cur.close,levels.resistance)){sellScore+=1; reasons.push('Hinta on lähellä vastustasoa.')}
+  const goodVol=cur.volume>avgVol*1.15;
+  if(goodVol){if(cur.close>cur.open){buyScore+=1; reasons.push('Volyymi tukee nousevaa liikettä.')} else {sellScore+=1; reasons.push('Volyymi tukee laskevaa liikettä.')}} else reasons.push('Volyymi ei ole erityisen vahva.');
+  const recentRes=Math.max(...candles.slice(-15,-1).map(c=>c.high)), recentSup=Math.min(...candles.slice(-15,-1).map(c=>c.low));
+  const breakoutUp=cur.close>recentRes&&goodVol, breakoutDown=cur.close<recentSup&&goodVol;
+  if(breakoutUp){buyScore+=2; reasons.push('Breakout ylöspäin vahvalla volyymilla.')}
+  else if(cur.close>recentRes){reasons.push('Breakout-yritys näkyy, mutta volyymi ei vahvista sitä.')}
+  if(breakoutDown){sellScore+=2; reasons.push('Breakout alaspäin vahvalla volyymilla.')}
+  else if(cur.close<recentSup){reasons.push('Laskubreakout-yritys näkyy, mutta volyymi ei vahvista sitä.')}
+
+  let suggestion='Pidä', css='hold'; const strength=Math.max(buyScore,sellScore);
+  if(buyScore>=sellScore+2&&buyScore>=3){suggestion='Osta';css='buy'}
+  else if(sellScore>=buyScore+2&&sellScore>=3){suggestion='Myy';css='sell'}
+  else if(buyScore>=2||sellScore>=2){suggestion='Seuraa';css='watch'}
+
+  let confidence='Heikko'; if(strength>=5) confidence='Vahva'; else if(strength>=3) confidence='Kohtalainen';
+  let explanation='Markkina ei anna nyt kovin selvää setupia.';
+  if(suggestion==='Osta') explanation=trendState.upTrend?'Ostoehdokas: trendi tukee nousua ja kynttiläkuviot tai tasot vahvistavat ideaa.':'Ostoehdokas: mahdollinen pomppu tukitasolta, mutta seuraa vahvistusta tarkasti.';
+  if(suggestion==='Myy') explanation=trendState.downTrend?'Myyntiehdokas: trendi tukee laskua ja kynttiläkuviot tai tasot vahvistavat ideaa.':'Myyntiehdokas: mahdollinen hylkäys vastustasolta, mutta seuraa jatkoa.';
+  if(suggestion==='Seuraa') explanation='Jotain kiinnostavaa näkyy, mutta vahvistus puuttuu vielä.';
+
+  const tradePlan=calcTradePlan(candles,suggestion);
+  const sniperReasons=[];
+  const hour=(new Date()).getHours();
+  const activeHours=(hour>=14&&hour<=23);
+  const rrGood=tradePlan.rr!==null&&tradePlan.rr>=1.5, rrGreat=tradePlan.rr!==null&&tradePlan.rr>=2.0;
+  const actionOk=['Osta','Myy'].includes(suggestion);
+  const trendOk=(suggestion==='Osta'&&trendState.upTrend)||(suggestion==='Myy'&&trendState.downTrend);
+  const rangeKill=trendState.rangeMarket&&!goodVol;
+  if(actionOk) sniperReasons.push('Perussignaali sallii treidin.'); else sniperReasons.push('Perussignaali ei vielä salli treidiä.');
+  if(trendOk) sniperReasons.push('Trendi tukee treidiä.'); else sniperReasons.push('Trendi ei tue treidiä tarpeeksi.');
+  if(goodVol) sniperReasons.push('Volyymi on riittävä.'); else sniperReasons.push('Volyymi on vaisu.');
+  if(rrGood) sniperReasons.push('Risk/Reward on riittävä.'); else sniperReasons.push('Risk/Reward jää liian heikoksi.');
+  if(activeHours) sniperReasons.push('Aikaikkuna on aktiivisempi.'); else sniperReasons.push('Aikaikkuna on usein hitaampi.');
+  if(rangeKill) sniperReasons.push('Range killer: sivuttaisliike + heikko volyymi = skip.');
+
+  let sniperLabel='SKIP', sniperCss='skiptrade';
+  if(!rangeKill&&actionOk&&confidence==='Vahva'&&trendOk&&goodVol&&rrGreat){sniperLabel='A+ TRADE'; sniperCss='aplust';}
+  else if(!rangeKill&&actionOk&&confidence!=='Heikko'&&rrGood&&(trendOk||goodVol)){sniperLabel='OK TRADE'; sniperCss='oktrade';}
+
+  return {suggestion,css,confidence,reasons,explanation,levels,tradePlan,sniper:{label:sniperLabel,css:sniperCss,reasons:sniperReasons}};
+}
+function runBacktest(candles){
+  const rows=[];
+  for(let i=30;i<candles.length-3;i++){
+    const a=analyzeCandles(candles.slice(0,i+1));
+    if(!['Osta','Myy'].includes(a.suggestion)||a.confidence==='Heikko') continue;
+    const entry=candles[i].close, future=candles[i+3].close, pct=((future-entry)/entry)*100;
+    const ok=(a.suggestion==='Osta'&&pct>0)||(a.suggestion==='Myy'&&pct<0);
+    rows.push({time:candles[i].time,signal:a.sniper.label,ok,pct:a.suggestion==='Myy'?-pct:pct});
+  }
+  const wins=rows.filter(r=>r.ok).length, avg=rows.length?rows.reduce((a,r)=>a+r.pct,0)/rows.length:0, accuracy=rows.length?(wins/rows.length)*100:0;
+  return {rows:rows.slice(-8).reverse(),count:rows.length,wins,avg,accuracy};
+}
+function resizeCanvas(){
+  const wrap=document.getElementById('chartWrap'),canvas=document.getElementById('chartCanvas'),dpr=window.devicePixelRatio||1;
+  canvas.width=Math.floor(wrap.clientWidth*dpr); canvas.height=Math.floor(wrap.clientHeight*dpr);
+  canvas.style.width=wrap.clientWidth+'px'; canvas.style.height=wrap.clientHeight+'px';
+  const ctx=canvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(currentCandles.length) drawCandles(currentCandles,currentOverlay);
+}
+function drawLevel(ctx,pad,w,y,color,label){
+  ctx.setLineDash([5,5]); ctx.strokeStyle=color; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(pad.left,y); ctx.lineTo(w-pad.right,y); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=color; ctx.fillText(label,w-pad.right-64,y-5);
+}
+function drawCandles(candles,overlay){
+  currentCandles=candles; currentOverlay=overlay;
+  const canvas=document.getElementById('chartCanvas'),ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight;
+  ctx.clearRect(0,0,w,h); ctx.fillStyle='#12161d'; ctx.fillRect(0,0,w,h);
+  const pad={left:50,right:12,top:14,bottom:24}, plotW=w-pad.left-pad.right, plotH=h-pad.top-pad.bottom;
+  const visible=candles.slice(-42), baseMax=Math.max(...visible.map(c=>c.high)), baseMin=Math.min(...visible.map(c=>c.low));
+  let allLevels=[baseMax,baseMin];
+  if(overlay&&overlay.levels) allLevels.push(overlay.levels.support,overlay.levels.resistance);
+  if(overlay&&overlay.tradePlan){const t=overlay.tradePlan; [t.entryLow,t.entryHigh,t.stop,t.tp].forEach(v=>{if(v!==null&&v!==undefined) allLevels.push(v);});}
+  const extMax=Math.max(...allLevels), extMin=Math.min(...allLevels), extRange=Math.max(extMax-extMin,1e-9), yP=(p)=>pad.top+(extMax-p)/extRange*plotH;
+
+  ctx.strokeStyle='#242b38'; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const y=pad.top+(plotH/4)*i; ctx.beginPath(); ctx.moveTo(pad.left,y); ctx.lineTo(w-pad.right,y); ctx.stroke();
+    const price=extMax-(extRange/4)*i; ctx.fillStyle='#aab3c2'; ctx.font='11px Arial'; ctx.fillText(fmtNum(price,2),4,y+4);
+  }
+  const slotW=plotW/visible.length, candleW=Math.max(3,slotW-2);
+  visible.forEach((c,i)=>{
+    const x=pad.left+i*slotW+1, yHigh=yP(c.high), yLow=yP(c.low), yOpen=yP(c.open), yClose=yP(c.close), up=c.close>=c.open, color=up?'#22c55e':'#ef4444';
+    ctx.strokeStyle=color; ctx.beginPath(); ctx.moveTo(x+candleW/2,yHigh); ctx.lineTo(x+candleW/2,yLow); ctx.stroke();
+    const bodyTop=Math.min(yOpen,yClose), bodyH=Math.max(2,Math.abs(yClose-yOpen)); ctx.fillStyle=color; ctx.fillRect(x,bodyTop,candleW,bodyH);
+  });
+  if(overlay&&overlay.levels){drawLevel(ctx,pad,w,yP(overlay.levels.support),'#4ea1ff','S'); drawLevel(ctx,pad,w,yP(overlay.levels.resistance),'#9b7bff','R');}
+  if(overlay&&overlay.tradePlan){
+    const t=overlay.tradePlan;
+    if(t.entryLow!==null&&t.entryHigh!==null){const y1=yP(t.entryHigh), y2=yP(t.entryLow); ctx.fillStyle='rgba(255,209,102,0.18)'; ctx.fillRect(pad.left,y1,w-pad.left-pad.right,Math.max(3,y2-y1));}
+    if(t.stop!==null) drawLevel(ctx,pad,w,yP(t.stop),'#ff8a8a','SL');
+    if(t.tp!==null) drawLevel(ctx,pad,w,yP(t.tp),'#7ef0a5','TP');
+  }
+}
+function renderTradePlan(plan){
+  document.getElementById('entryVal').textContent = plan.entryLow!==null ? `${fmtNum(plan.entryLow,2)}–${fmtNum(plan.entryHigh,2)} €` : '-';
+  document.getElementById('slVal').textContent = plan.stop!==null ? money(plan.stop,2) : '-';
+  document.getElementById('tpVal').textContent = plan.tp!==null ? money(plan.tp,2) : '-';
+  document.getElementById('rrVal').textContent = plan.rr!==null ? fmtNum(plan.rr,2) : '-';
+  document.getElementById('tradeNote').textContent = plan.note;
+}
+function renderMain(symbol,interval,candles,analysis){
+  const cur=candles[candles.length-1], prev=candles[candles.length-2], changePct=((cur.close-prev.close)/prev.close)*100;
+  document.getElementById('chartTitle').textContent=`${PAIRS[symbol].label} · ${INTERVALS[interval]}`;
+  document.getElementById('lastPrice').textContent=money(cur.close,2);
+  document.getElementById('lastChange').textContent=`${changePct>=0?'+':''}${fmtNum(changePct,2)} %`;
+  document.getElementById('updatedAt').textContent=new Date().toLocaleString('fi-FI');
+  const s=document.getElementById('suggestionBox'); s.textContent=analysis.suggestion; s.className='pill '+analysis.css;
+  document.getElementById('confidenceBox').textContent=analysis.confidence;
+  const sn=document.getElementById('sniperBox'); sn.textContent=analysis.sniper.label; sn.className='pill '+analysis.sniper.css;
+  document.getElementById('explanation').textContent=analysis.explanation;
+  const list=document.getElementById('reasons'); list.innerHTML=''; analysis.reasons.forEach(r=>{const li=document.createElement('li'); li.textContent=r; list.appendChild(li);});
+  const sl=document.getElementById('sniperReasons'); sl.innerHTML=''; analysis.sniper.reasons.forEach(r=>{const li=document.createElement('li'); li.textContent=r; sl.appendChild(li);});
+  renderTradePlan(analysis.tradePlan);
+  drawCandles(candles,{levels:analysis.levels,tradePlan:analysis.tradePlan});
+  const bt=runBacktest(candles);
+  document.getElementById('btCount').textContent=bt.count;
+  document.getElementById('btAccuracy').textContent=fmtNum(bt.accuracy,1)+' %';
+  document.getElementById('btWins').textContent=bt.wins;
+  document.getElementById('btAvg').textContent=(bt.avg>=0?'+':'')+fmtNum(bt.avg,2)+' %';
+  const rows=document.getElementById('backtestRows'); rows.innerHTML='';
+  bt.rows.forEach(r=>{const tr=document.createElement('tr'); tr.innerHTML=`<td>${new Date(r.time*1000).toLocaleDateString('fi-FI')}</td><td>${r.signal}</td><td class="${r.ok?'ok':'bad'}">${r.ok?'OK':'X'}</td>`; rows.appendChild(tr);});
+}
+function renderSummary(results){
+  const grid=document.getElementById('summaryGrid'); grid.innerHTML='';
+  results.forEach(r=>{
+    const div=document.createElement('div'); div.className='summary-item';
+    div.innerHTML=`<div class="name">${r.symbolLabel} · ${r.tfLabel}</div><div class="signal">${r.analysis.sniper.label}</div><div class="small">${money(r.last.close,2)}</div>`;
+    div.onclick=()=>{document.getElementById('symbolSelect').value=r.symbol; document.getElementById('tfSelect').value=r.interval; renderMain(r.symbol,r.interval,r.candles,r.analysis);};
+    grid.appendChild(div);
+  });
+}
+async function maybeNotify(symbol,tf,analysis,isNewCandle){
+  if(!('Notification' in window)) return;
+  if(Notification.permission!=='granted') return;
+  if(!isNewCandle) return;
+  if(analysis.sniper.label!=='A+ TRADE') return;
+  const key=`${symbol}-${tf}-${analysis.sniper.label}`;
+  if(key===lastAlertKey) return;
+  lastAlertKey=key; localStorage.setItem('lastAlertKey',key);
+  new Notification(`${symbol} ${tf}: ${analysis.sniper.label}`,{body:analysis.reasons.slice(0,2).join(' ')});
+}
+async function loadAll(){
+  try{
+    setStatus('Haetaan dataa...');
+    const combos=[['BTCEUR','60'],['BTCEUR','240'],['ETHEUR','60'],['ETHEUR','240']];
+    const results=[];
+    for(const [symbol,interval] of combos){
+      const candles=await fetchCandles(symbol,interval), analysis=analyzeCandles(candles);
+      const comboKey=symbol+'-'+interval, latestTime=candles[candles.length-1].time;
+      let isNewCandle=false;
+      if(!(comboKey in lastCandleTimes)) lastCandleTimes[comboKey]=latestTime;
+      else if(latestTime!==lastCandleTimes[comboKey]){isNewCandle=true; lastCandleTimes[comboKey]=latestTime;}
+      results.push({symbol,interval,candles,analysis,last:candles[candles.length-1],symbolLabel:PAIRS[symbol].label,tfLabel:INTERVALS[interval]});
+      await maybeNotify(PAIRS[symbol].label,INTERVALS[interval],analysis,isNewCandle);
+    }
+    renderSummary(results);
+    const selSymbol=document.getElementById('symbolSelect').value, selTf=document.getElementById('tfSelect').value;
+    const current=results.find(r=>r.symbol===selSymbol&&r.interval===selTf)||results[0];
+    renderMain(current.symbol,current.interval,current.candles,current.analysis);
+    setStatus('Valmis');
+  }catch(e){console.error(e); setStatus('Virhe datan haussa'); alert('Datan haku epäonnistui. Tarkista nettiyhteys ja päivitä sivu.')}
+}
+document.getElementById('refreshBtn').addEventListener('click',loadAll);
+document.getElementById('notifyBtn').addEventListener('click',async()=>{if(!('Notification' in window)){alert('Selainilmoitukset eivät ole käytettävissä tässä selaimessa.'); return;} const permission=await Notification.requestPermission(); alert(permission==='granted'?'Ilmoitukset sallittu.':'Ilmoituksia ei sallittu.');});
+document.getElementById('symbolSelect').addEventListener('change',loadAll);
+document.getElementById('tfSelect').addEventListener('change',loadAll);
+window.addEventListener('resize',resizeCanvas);
+document.querySelectorAll('.tabbtn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tabbtn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('analysisTab').classList.add('hidden');
+    document.getElementById('reasonsTab').classList.add('hidden');
+    document.getElementById('backtestTab').classList.add('hidden');
+    if(btn.dataset.tab==='analysis') document.getElementById('analysisTab').classList.remove('hidden');
+    if(btn.dataset.tab==='reasons') document.getElementById('reasonsTab').classList.remove('hidden');
+    if(btn.dataset.tab==='backtest') document.getElementById('backtestTab').classList.remove('hidden');
+  });
+});
+resizeCanvas(); loadAll(); setInterval(loadAll,30000);
+</script>
+</body>
+</html>
